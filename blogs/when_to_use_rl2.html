@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="zxx">
+
+
+<head>
+	<link rel='icon' type='image/x-icon' href='../favicon.ico' />
+	<link rel="shortcut icon" href="favicon.ico" type="image/x-icon"> 
+    <link rel="stylesheet" href="css/bootstrap.min.css" type="text/css">
+    <link rel="stylesheet" href="css/font-awesome.min.css" type="text/css">
+    <link rel="stylesheet" href="css/elegant-icons.css" type="text/css">
+    <link rel="stylesheet" href="css/owl.carousel.min.css" type="text/css">
+    <link rel="stylesheet" href="css/slicknav.min.css" type="text/css">
+    <link rel="stylesheet" href="css/style.css" type="text/css">
+    <link rel="stylesheet" href="https://latex.now.sh/style.min.css" />
+    <meta property="og:title" content="When To Use Reinforcement Learning (Part 2): What Makes a Problem an RL Problem?">
+</head>
+
+
+<body id="top" class>
+    <center><a href="../blog.html">Back to Blogs Home</a></center>
+    <font size="+1">
+    <h1>When To Use Reinforcement Learning: What Makes a Problem an RL Problem?</h1>
+    <p class="author">Guy Reading<br>December 13, 2026</p>
+    <div class="abstract">
+        <h2>Abstract</h2>
+        <p>
+            Reinforcement learning is a very general framework. Almost any decision problem can be phrased as an MDP, which makes it
+            tempting to reach for RL whenever there is a decision to automate. In practice, most problems that <em>can</em> be framed as
+            RL are better solved with something else: a solver, a planner, a supervised model, or a hand-designed controller. This post
+            sets out six properties that make a problem a genuinely good RL problem, including what "dynamic" really means for RL. Then it
+            looks at six real cases: three where RL was the right answer, and three where industry deliberately chose something else, and
+            was right to.
+        </p>
+    </div>
+    <main>
+        <article>
+            <h2>Overview</h2>
+            <p>
+                The six properties, with a one-line summary each. Click a point to jump to the detail below.
+                <ol>
+                    <li><a href="#p_endogenous"><b>Your decisions change the problem you face next</b> - otherwise it's a bandit, or supervised learning.</a></li>
+                    <li><a href="#p_feedback"><b>Uncertainty unfolds over time</b> - so a feedback policy beats a fixed plan. This is where "dynamic" comes in.</a></li>
+                    <li><a href="#p_model"><b>Hard to model, easy to sample</b> - no good planner exists, but experience is cheap.</a></li>
+                    <li><a href="#p_reward"><b>Success is measurable and hard to game</b> - the verifier's law.</a></li>
+                    <li><a href="#p_signal"><b>The learning signal is reachable</b> - credit assignment is tractable.</a></li>
+                    <li><a href="#p_safe"><b>Mistakes are affordable while learning</b> - and deployment looks like training.</a></li>
+                </ol>
+                And the six case studies:
+                <ul>
+                    <li>Solved best with RL: <a href="#c_go">Go (AlphaGo Zero)</a>, <a href="#c_spot">legged locomotion (Spot)</a>, <a href="#c_loon">balloon navigation (Loon)</a>.</li>
+                    <li>Counter factuals: Problems which initially look like a fit for RL but actually are solved better another way: <a href="#c_maps">Google Maps routing</a>, <a href="#c_orion">UPS ORION</a>, <a href="#c_falcon">SpaceX Falcon 9 landing</a>.</li>
+                </ul>
+            </p>
+
+<h2>Part 1: Six properties of a good RL problem</h2>
+
+<p>Think of these as conditions that stack, rather than a checklist where any one is enough. Properties 1 and 2 decide whether the problem <em>needs</em> RL. Properties 3 to 6 decide whether RL can actually <em>learn</em> it and be trusted to run it.</p>
+
+<div id="p_endogenous"><h3>1. Your decisions change the problem you face next</h3></div>
+
+<p>This is the structural core. In an RL problem, the action you take now changes the state you will be in later, and so changes which options and rewards are available downstream. Moving a robot's foot changes its balance at the next timestep. Placing a stone in Go changes the whole board. Sending a delivery vehicle north means it isn't available in the south an hour from now.</p>
+
+<p>If your action only affects the immediate outcome and not what you see next, you have a <em>contextual bandit</em>, not a full RL problem. Bandits are far more sample-efficient and much easier to evaluate. Recommending an article or choosing an ad creative is usually a bandit. The test is simple: <strong>does today's decision constrain or shape tomorrow's situation?</strong> If not, don't pay for full RL. Getting this wrong cuts both ways, though. A bandit applied to a problem with real delayed effects, like notifications that slowly annoy a user into disengaging, will optimise the short-term signal and quietly do long-term damage.</p>
+
+<div id="p_feedback"><h3>2. Uncertainty unfolds over time, so a feedback policy beats a fixed plan</h3></div>
+
+<p>Property 1 alone doesn't justify RL. A problem can be sequential and still be best solved by computing a plan once and executing it: a delivery route with known stops, or a trajectory through a known environment. RL earns its keep when you <em>can't</em> know in advance what will happen, so the right decision at each step depends on what you observe at that step. The thing you need is a <strong>policy</strong>, a mapping from situations to actions, and not a <strong>plan</strong>, a fixed sequence of actions.</p>
+
+<div style="background:#f5f7fa;border-left:4px solid #4a6fa5;padding:12px 18px;margin:1.5em 0;">
+<p><strong>What "dynamic" really means for RL</strong></p>
+<p>You will often hear that "dynamic environments are good for RL". That's half right, and the half that's wrong matters. "Dynamic" is used for at least four different things, and they point in different directions:</p>
+<ol>
+<li><strong>The world changes, but not because of you.</strong> Traffic, weather, customer demand and prices all change, but your decisions don't affect them. Researchers call this <em>exogenous</em> uncertainty, and problems where all the uncertainty is like this have their own name: Exo-MDPs. This kind of dynamism alone is <em>not</em> a strong case for RL. You can usually forecast the exogenous variables and re-optimise as new information arrives (a "predict-then-optimise" or rolling-horizon approach). Because your actions don't affect the exogenous process, you can also replay historical traces and work out what would have been optimal in hindsight, without exploring at all. Research on resource allocation in Microsoft's cloud found that such "hindsight learning" methods beat both domain heuristics and standard RL.</li>
+<li><strong>Your own state changes because of what you do.</strong> This is <em>endogenous</em> state: the robot's pose, the balloon's position, the inventory level, where your fleet is. This is property 1, and it is necessary for RL.</li>
+<li><strong>The two interact.</strong> This is the RL sweet spot. Uncertain external conditions arrive over time, and your actions move you through a state space where you have to <em>position yourself well for conditions you can't yet see</em>. The value of being in a state depends on what might happen next, and a policy learns that value. Loon's balloons (below) are the textbook example: the winds are exogenous and uncertain, the balloon's position is endogenous, and good control means choosing altitudes that keep good options open.</li>
+<li><strong>The rules themselves keep changing.</strong> If the dynamics drift (a new market regime, a redesigned machine, users whose behaviour shifts), a policy trained on yesterday's world can be confidently wrong today. This kind of dynamism is <em>bad</em> for RL. Non-stationarity is one of the standard challenges blocking real-world RL deployment, and it pushes you towards adaptive methods, frequent retraining, or simpler approaches that are easier to monitor.</li>
+</ol>
+<p>So the consolidated idea is: <strong>RL suits problems that are stochastic but stationary, where your actions interact with that randomness over time</strong>. External change on its own is better handled by forecasting and re-planning. Change in the rules themselves is a warning sign, not an invitation.</p>
+</div>
+
+<p>Warren Powell's unified framework for sequential decisions is a useful sanity check here. Powell argues that every policy for any sequential decision problem falls into one of four classes, or a hybrid: policy function approximations, cost function approximations, value function approximations, and direct lookahead (planning) policies. RL methods mostly live in the first and third. Powell's point is that each class can win depending on the problem. In other words, recognising a sequential decision problem under uncertainty tells you that you need a policy, not that the policy must be a neural network trained by RL.</p>
+
+<div id="p_model"><h3>3. The problem is hard to model but easy to sample</h3></div>
+
+<p>If you have an accurate model of the dynamics and a tractable objective, classical planning and optimisation (shortest-path search, MPC, convex optimisation, mixed-integer programming) will usually beat RL. Those methods also come with guarantees, need no training, and can be inspected. RL becomes attractive when <strong>writing down a model good enough to plan with is hard, but generating experience is cheap</strong>. Contact-rich robot dynamics are a good example: hard to model accurately, but easy to simulate at scale.</p>
+
+<p>The "easy to sample" part matters just as much. RL is data-hungry, and almost every RL success has a fast, resettable simulator behind it, or an environment (like a game) that is its own perfect simulator. If you have neither a simulator nor abundant safe interaction, and building a simulator would be a project in itself, the cost of RL rises steeply. Relatedly, if you <em>do</em> have labelled expert actions for each state, supervised learning or behaviour cloning is the cheaper route.</p>
+
+<div id="p_reward"><h3>4. Success is measurable, and the measure is hard to game</h3></div>
+
+<p>RL optimises exactly what you reward, and it is relentless at finding gaps between the reward and what you actually meant. The best RL problems have a reward that is cheap to compute and close to the true goal: win/loss in a game, unit tests passing for code, a correct final answer in maths, time spent within range of a target. Jason Wei calls this the "verifier's law": how easy a task is to train is roughly proportional to how easy it is to verify. It explains why RL for LLMs has advanced fastest on maths and code. Where the true objective is fuzzy, multi-objective or only measured long after the fact, expect reward shaping, reward hacking and a lot of iteration.</p>
+
+<div id="p_signal"><h3>5. The learning signal is reachable</h3></div>
+
+<p>Even with a good reward, the agent has to be able to <em>find</em> it and work out which actions led to it. That depends on:</p>
+<ul>
+<li><strong>Horizon and density.</strong> The longer the gap between an action and its consequence, and the sparser the reward, the harder credit assignment becomes. Sparse terminal rewards are workable only if you can afford enormous numbers of episodes.</li>
+<li><strong>A sensible starting point.</strong> A pretrained or behaviour-cloned policy, a curriculum, or a reduced version of the task puts exploration near useful behaviour. RL on LLMs works partly because the base model already assigns some probability to correct answers.</li>
+<li><strong>Enough observability.</strong> What the agent observes needs to be close to a Markov state, or be made so with history or memory.</li>
+</ul>
+
+<div id="p_safe"><h3>6. Mistakes are affordable while learning, and deployment looks like training</h3></div>
+
+<p>RL learns by trying things that don't work. That must happen somewhere where failure is cheap: in simulation, in a game, on logged data, or on a real system with a safety layer around the learned policy. If every mistake is expensive or dangerous and there's no faithful simulator, you're limited to offline RL. That only improves reliably where your historical data already covers the relevant behaviour.</p>
+
+<p>The second half of this property is the deployment side. Safety constraints, real-time inference at control frequency, explainability to operators, and actuator or sensor delays all have to be satisfiable. The more of these a problem has, the more an approach with guarantees (or a hybrid with a verified fallback) wins.</p>
+
+<h2>Part 2a: Three problems RL solved best, and why</h2>
+
+<div id="c_go"><h3>1. Go: AlphaGo Zero</h3></div>
+
+<p><strong>The problem.</strong> Go has around 10<sup>170</sup> legal positions and a branching factor of about 250, far beyond brute-force search. Hand-crafted evaluation and Monte Carlo search had stalled below professional strength.</p>
+
+<p><strong>Why it was an ideal RL problem.</strong> It ticks every box. Every move reshapes the board (property 1). The opponent's replies are unknown, so you need a policy that responds to whatever happens (property 2). There's no tractable model for <em>evaluating</em> positions, but the rules give a perfect, free, infinitely resettable simulator (property 3). Win/loss is a perfectly verifiable, un-gameable reward (property 4). Self-play gives a curriculum that automatically stays at the right difficulty (property 5). Losing a training game costs nothing (property 6).</p>
+
+<p><strong>The outcome.</strong> AlphaGo Zero started from random play with only the rules. After three days and about 4.9 million self-play games, it beat the version that had defeated Lee Sedol by 100 games to 0. Notably, it isn't "pure" RL at inference. It pairs the learned networks with tree search, and that search is worth a large amount of playing strength. That's the pattern Bertsekas highlights: offline training produces a value function and policy, and an online planner uses them.</p>
+
+<div id="c_spot"><h3>2. Legged locomotion: Boston Dynamics Spot</h3></div>
+
+<p><strong>The problem.</strong> Walking robustly across stairs, slippery floors and rough terrain, and recovering from slips in fractions of a second.</p>
+
+<p><strong>Why it suited RL.</strong> Boston Dynamics had historically used MPC, which works well when the controller's model matches the physical robot and the goal can be written as an optimisation problem. Spot's production controller ran dozens of MPC instances in parallel and picked between them. That cost compute, and adjusting the selection logic for new failure modes, like stepping off an edge onto a greasy floor, tended to break other cases. That's property 3 exactly: contact dynamics and rare edge cases are hard to model, but trivially cheap to simulate. Falls are expensive on hardware but free in simulation (property 6). The reward, following navigation commands without falling or colliding, is easy to measure (property 4).</p>
+
+<p><strong>The outcome.</strong> Boston Dynamics trained a neural policy across more than a million simulations, randomising terrain roughness, stair dimensions and friction. They validated it on an internal fleet running over 2,000 hours a week, fed reproducible failures back into simulation, and shipped it to customers in a software update (Spot 4.0). Spot now falls less, especially on slick and irregular ground. Importantly, RL <em>replaced the parallel-MPC selection logic</em>, while the model-based controller stayed for the parts it already handled well. A separate research policy on Spot's low-level API reached over 5.2 m/s, more than three times the default controller's top speed. The lesson: RL won the part of the problem that was hard to model, not the whole stack.</p>
+
+<div id="c_loon"><h3>3. Stratospheric balloon navigation: Loon</h3></div>
+
+<p><strong>The problem.</strong> Keep a superpressure balloon within 50 km of a ground station for weeks, using only one control: go up, go down, or stay. You move horizontally only by finding an altitude where the wind blows the way you want.</p>
+
+<p><strong>Why it suited RL.</strong> This is the clearest example of "dynamic" in the right sense. The winds are exogenous, change constantly, are only observed where the balloon actually is, and forecasts are often wrong. The balloon's position and battery are endogenous and depend on every altitude decision. Good control means positioning yourself to catch winds you can't yet see, which is a value-function problem, not a planning problem. The existing hand-designed controller, StationSeeker, was already built on simplified models, and further improvements were becoming very complex (property 3). A simulator let the agent train on tens of millions of simulated flight hours (properties 5 and 6), and time-within-range is a clean reward (property 4).</p>
+
+<p><strong>The outcome.</strong> The distributional Q-learning controller kept balloons within range more often than StationSeeker while using less power, including in a 39-day experiment over the Pacific. It also discovered behaviours like tight tacking patterns through local wind structures. Loon described it as the first production deployment of RL in an aerospace system. Loon was shut down in 2021, for business reasons rather than because of the controller.</p>
+
+<h2>Part 2b: Three problems that looked like RL, solved better another way</h2>
+
+<div id="c_maps"><h3>1. Turn-by-turn routing: Google Maps</h3></div>
+
+<p><strong>Why it looks like RL.</strong> Driving a route is a sequence of decisions at junctions, under traffic that changes over time.</p>
+
+<p><strong>What Google actually does.</strong> The routing itself is classical graph search. Google hasn't published the exact algorithm, but at this scale the standard approach is Dijkstra or A* with heavy preprocessing. The hard part is learned with supervised models instead. DeepMind built a graph neural network over "supersegments" of road to predict travel times. It improved ETA accuracy by up to 50% in some cities, and Google ranks candidate routes by ETA. Separately, Google uses <em>inverse</em> RL, learning drivers' latent preferences from their real routes. Its Receding Horizon Inverse Planning algorithm improved the global route match rate by 16–24% in relative terms.</p>
+
+<p><strong>Why this was the right choice.</strong> Traffic is "dynamic", but it's the first, exogenous kind: one driver's route doesn't change citywide traffic. That makes it a predict-then-optimise problem. Given good edge-cost predictions, the shortest path on a known graph can be solved exactly, in milliseconds, at planetary scale, with no exploration. Property 3 fails: there <em>is</em> a perfect model to plan with. Where RL ideas did help was the part that is hard to specify, namely what "best route" means to a person. Even there, Google used IRL to recover the reward, and then the classical planner optimises it.</p>
+
+<div id="c_orion"><h3>2. Daily delivery routes: UPS ORION</h3></div>
+
+<p><strong>Why it looks like RL.</strong> A driver makes a long sequence of stop-to-stop decisions every day, the number of possible orderings is astronomical, and conditions change during the day. Neural combinatorial optimisation has framed exactly this kind of vehicle routing as an RL problem.</p>
+
+<p><strong>What UPS actually does.</strong> ORION is a metaheuristic optimisation system built by UPS's operations research group over more than a decade. Every morning it gives each of roughly 55,000 US drivers an optimised sequence for that day's pickups and deliveries. It's credited with saving about 100 million miles of driving a year, and it won the 2016 Franz Edelman Award. When things change during the day, for example a new pickup or a driver running ahead or behind, it re-optimises from the current state.</p>
+
+<p><strong>Why this was the right choice.</strong> The day's packages are known each morning, so the core problem is a static, fully specified combinatorial optimisation problem. That is decades-old territory where tuned OR heuristics are extremely strong. The changes during the day are mostly exogenous and handled well by re-solving. ORION also had business constraints RL handles poorly, such as keeping routes reasonably consistent from day to day so drivers and customers aren't surprised, and those are straightforward to encode as optimisation constraints. RL-based routing can produce fast heuristics, but it generally doesn't beat state-of-the-art OR solvers on solution quality. The opportunity for RL in logistics is in genuinely stochastic, anticipatory decisions like dynamic dispatch and fleet repositioning, not the day-ahead route.</p>
+
+<div id="c_falcon"><h3>3. Rocket landing: SpaceX Falcon 9</h3></div>
+
+<p><strong>Why it looks like RL.</strong> It's continuous control of a nonlinear system under disturbances like wind, with a crisp success signal, and "train a policy to land a rocket" is practically a standard RL benchmark.</p>
+
+<p><strong>What SpaceX actually does.</strong> Falcon 9's landing guidance solves a convex optimisation problem on board, in real time. SpaceX uses CVXGEN, from Stephen Boyd's group, to generate custom solver code, and it has been used in every Falcon 9 first-stage landing. This builds on lossless convexification research for planetary powered-descent guidance (Açıkmeşe and colleagues). That work showed the fuel-optimal landing problem can be reformulated as a convex problem and solved reliably.</p>
+
+<p><strong>Why this was the right choice.</strong> Compare it with Spot. Both are physical control problems, but they fail opposite properties. Rocket flight dynamics are well understood physics, so a good model exists (property 3 fails). Convex optimisation brings what RL can't easily offer: guaranteed convergence to the global optimum when a solution exists, predictable solve times, and behaviour engineers can analyse and certify. And mistakes are catastrophically expensive (property 6 fails). There's no room for a sim-to-real gap on an orbital-class booster. Because the solver re-plans from the current state at each step, it is a feedback controller: it gets the closed-loop benefits of property 2 without learning anything.</p>
+
+<h2>Summary</h2>
+
+<table>
+<tr><th>Property</th><th>Go</th><th>Spot</th><th>Loon</th><th>Maps</th><th>ORION</th><th>Falcon 9</th></tr>
+<tr><td>1. Actions shape future states</td><td>✓</td><td>✓</td><td>✓</td><td>weak</td><td>weak</td><td>✓</td></tr>
+<tr><td>2. Uncertainty needs a feedback policy</td><td>✓</td><td>✓</td><td>✓</td><td>exogenous: re-plan</td><td>exogenous: re-plan</td><td>re-plan with MPC</td></tr>
+<tr><td>3. Hard to model, easy to sample</td><td>✓</td><td>✓</td><td>✓</td><td>✗ exact planner</td><td>✗ strong OR solvers</td><td>✗ known physics</td></tr>
+<tr><td>4. Measurable, hard-to-game reward</td><td>✓</td><td>✓</td><td>✓</td><td>preferences: IRL</td><td>✓</td><td>✓</td></tr>
+<tr><td>5. Learning signal reachable</td><td>✓ self-play</td><td>✓ sim</td><td>✓ sim</td><td>n/a</td><td>n/a</td><td>n/a</td></tr>
+<tr><td>6. Cheap mistakes, safe deployment</td><td>✓</td><td>✓ sim + validation</td><td>✓ sim + safety layer</td><td>n/a</td><td>needs consistency</td><td>✗ needs guarantees</td></tr>
+<tr><td><strong>Best tool</strong></td><td>RL + search</td><td>RL + MPC</td><td>RL</td><td>Search + GNN + IRL</td><td>OR metaheuristic</td><td>Convex optimisation</td></tr>
+</table>
+
+<p>The pattern across all six: <strong>RL wins where the problem is stochastic, your actions interact with that randomness over time, and the dynamics are easier to simulate than to write down</strong>. Where a trustworthy model already exists, or the only "dynamic" part is external change you can forecast and re-plan around, the classical tools are usually faster, cheaper and safer. Even in the RL successes, the winning systems were hybrids: RL handled the part that was hard to model, and search, MPC or a safety layer handled the rest.</p>
+
+<h2>References</h2>
+<ol style="font-size:0.9em;">
+<li>Dulac-Arnold, Mankowitz &amp; Hester (2019). <a href="https://arxiv.org/abs/1904.12901">Challenges of Real-World Reinforcement Learning</a>.</li>
+<li>Irpan (2018). <a href="https://www.alexirpan.com/2018/02/14/rl-hard.html">Deep Reinforcement Learning Doesn't Work Yet</a>.</li>
+<li>Powell (2019). <a href="https://arxiv.org/abs/1912.03513">From Reinforcement Learning to Optimal Control: A unified framework for sequential decisions</a>.</li>
+<li>Sinclair et al. (2023). <a href="https://arxiv.org/abs/2207.06272">Hindsight Learning for MDPs with Exogenous Inputs</a>.</li>
+<li>Zhang, Gottesman &amp; Doshi-Velez (2022). <a href="https://arxiv.org/abs/2208.00250">A Bayesian Approach to Learning Bandit Structure in Markov Decision Processes</a>.</li>
+<li>Wei (2025). <a href="https://www.jasonwei.net/blog/asymmetry-of-verification-and-verifiers-law">Asymmetry of verification and verifier's law</a>.</li>
+<li>Bertsekas (2024). <a href="https://arxiv.org/abs/2406.00592">Model Predictive Control and Reinforcement Learning: A Unified Framework Based on Dynamic Programming</a>.</li>
+<li>Silver et al. / DeepMind (2017). <a href="https://deepmind.google/discover/blog/alphago-zero-starting-from-scratch/">AlphaGo Zero: Starting from scratch</a>.</li>
+<li>Boston Dynamics. <a href="https://bostondynamics.com/blog/starting-on-the-right-foot-with-reinforcement-learning/">Starting on the Right Foot with Reinforcement Learning</a>.</li>
+<li>Miller et al. (2025). <a href="https://arxiv.org/abs/2504.17857">High-Performance Reinforcement Learning on Spot</a>.</li>
+<li>Bellemare et al. (2020). Autonomous navigation of stratospheric balloons using reinforcement learning. <em>Nature</em> 588, 77–82; and <a href="https://www.x.company/blog/posts/drifting-efficiently-through-the-stratosphere-using-deep-reinforcement-learning/">Loon's write-up</a>.</li>
+<li>DeepMind (2020). <a href="https://deepmind.google/discover/blog/traffic-prediction-with-advanced-graph-neural-networks/">Traffic prediction with advanced Graph Neural Networks</a>.</li>
+<li>Barnes et al. (2024). <a href="https://arxiv.org/abs/2305.11290">Massively Scalable Inverse Reinforcement Learning in Google Maps</a>.</li>
+<li>INFORMS. <a href="https://www.informs.org/Impact/O.R.-Analytics-Success-Stories/Optimizing-Delivery-Routes">UPS On-Road Integrated Optimization and Navigation (ORION)</a>.</li>
+<li>Blackmore (2016). <a href="https://www.nap.edu/read/23659/chapter/10">Autonomous Precision Landing of Space Rockets</a>; Stanford EE, <a href="https://ee-www.stanford.edu/news/2021/jan/stephen-boyd-cvxgen-guides-spacex-falcon">CVXGEN guides SpaceX Falcon</a>.</li>
+</ol>
+
+
+        </article>
+    </main>
+    </font>
+
+</body>
+</html>
